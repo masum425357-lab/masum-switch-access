@@ -1,0 +1,31 @@
+package com.masum.switchaccess
+
+import android.content.Context
+import android.view.KeyEvent
+
+object KeyMappingStore {
+    private const val PREFS = "key_mappings"
+
+    enum class Action(val label: String) {
+        NEXT_ITEM("Next item"),
+        PREVIOUS_ITEM("Previous item"),
+        SCROLL_FORWARD("Scroll forward"),
+        SCROLL_BACKWARD("Scroll backward"),
+        CLICK("Select / Click")
+    }
+
+    fun getKey(context: Context, action: Action): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(action.name, 0)
+
+    fun setKey(context: Context, action: Action, keyCode: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt(action.name, keyCode).apply()
+    }
+
+    fun actionForKey(context: Context, keyCode: Int): Action? =
+        Action.entries.firstOrNull { getKey(context, it) == keyCode }
+
+    fun keyLabel(keyCode: Int): String =
+        if (keyCode == 0) "Not set" else KeyEvent.keyCodeToString(keyCode)
+}
