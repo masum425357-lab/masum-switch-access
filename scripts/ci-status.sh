@@ -22,9 +22,14 @@ echo "$STEP" > .ci-step
   if [ "$STATE" = "failed" ]; then
     echo "Build failed during: **$STEP**"
     echo
-    echo "## Build log tail (last 150 lines)"
+    echo "## Kotlin compile errors"
     echo '```text'
-    tail -n 150 build.log 2>/dev/null || echo "build.log not available."
+    grep -E '^e: |^error:' build.log 2>/dev/null | head -n 80 || echo "No Kotlin e: lines found."
+    echo '```'
+    echo
+    echo "## Build log tail (last 120 lines)"
+    echo '```text'
+    tail -n 120 build.log 2>/dev/null || echo "build.log not available."
     echo '```'
   elif [ "$STATE" = "succeeded" ]; then
     echo "APK built and published successfully."
