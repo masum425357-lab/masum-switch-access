@@ -15,8 +15,13 @@ import android.widget.Toast
 class SettingsActivity : Activity() {
 
     private lateinit var statusText: TextView
+    private lateinit var captureHintText: TextView
     private val actionButtons = mutableMapOf<KeyMappingStore.Action, Button>()
+    private lateinit var saveButton: Button
+    private lateinit var cancelButton: Button
+
     private var capturingAction: KeyMappingStore.Action? = null
+    private var pendingKeyCode = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,6 +32,7 @@ class SettingsActivity : Activity() {
         super.onResume()
         refreshButtons()
         refreshStatus()
+        refreshCaptureState()
     }
 
     private fun buildUi(): ScrollView {
@@ -61,7 +67,7 @@ class SettingsActivity : Activity() {
         container.addView(settingsButton, fullWidthParams())
 
         val instructions = TextView(this).apply {
-            text = "Tap an action, then press the physical button you want to use."
+            text = "Tap an action, press the physical button, then press Save to keep it."
             textSize = 15f
             setPadding(0, dp(20), 0, dp(12))
         }
@@ -75,13 +81,35 @@ class SettingsActivity : Activity() {
             container.addView(button, fullWidthParams())
         }
 
+        captureHintText = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        container.addView(captureHintText, fullWidthParams())
+
+        saveButton = Button(this).apply {
+            text = "Save captured button"
+            setOnClickListener { saveCapture() }
+        }
+        container.addView(saveButton, fullWidthParams())
+
+        cancelButton = Button(this).apply {
+            text = "Cancel capture"
+            setOnClickListener { cancelCapture() }
+        }
+        container.addView(cancelButton, fullWidthParams())
+
         val clearButton = Button(this).apply {
             text = "Clear all mappings"
             setOnClickListener {
                 KeyMappingStore.Action.entries.forEach { action ->
                     KeyMappingStore.setKey(this@SettingsActivity, action, 0)
                 }
+                capturingAction = null
+                pendingKeyCode = 0
                 refreshButtons()
+                refreshCaptureState()
             }
         }
         container.addView(clearButton, fullWidthParams())
@@ -98,24 +126,70 @@ class SettingsActivity : Activity() {
 
     private fun beginCapture(action: KeyMappingStore.Action) {
         capturingAction = action
-        statusText.text = "Press a physical button for: ${action.label}"
+        pendingKeyCode = 0
+        refreshCaptureState()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val action = capturingAction
-        if (action != null && event.action == KeyEvent.ACTION_DOWN) {
-            KeyMappingStore.setKey(this, action, event.keyCode)
-            capturingAction = null
-            Toast.makeText(
-                this,
-                "${action.label} = ${KeyMappingStore.keyLabel(event.keyCode)}",
-                Toast.LENGTH_SHORT
-            ).show()
-            refreshButtons()
-            refreshStatus()
+        if (action != null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            pendingKeyCode = event.keyCode
+            refreshCaptureState()
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun saveCapture() {
+        if (pendingKeyCode == 0) {
+            Toast.makeText(this, "Press a switch first, then Save", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val action = capturingAction
+        if (action == null) {
+            Toast.makeText(this, "Tap an action first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        KeyMappingStore.setKey(this, action, pendingKeyCode)
+        Toast.makeText(
+            this,
+            "${action.label} = ${KeyMappingStore.keyLabel(pendingKeyCode)}",
+            Toast.LENGTH_SHORT
+        ).show()
+        capturingAction = null
+        pendingKeyCode = 0
+        refreshButtons()
+        refreshCaptureState()
+    }
+
+    private fun cancelCapture() {
+        capturingAction = null
+        pendingKeyCode = 0
+        refreshButtons()
+        refreshCaptureState()
+    }
+
+    private fun refreshCaptureState() {
+        if (!::saveButton.isInitialized || !::captureHintText.isInitialized) return
+        val action = capturingAction
+        when {
+            action == null -> {
+                captureHintText.text = ""
+                saveButton.isEnabled = false
+                cancelButton.isEnabled = false
+            }
+            pendingKeyCode == 0 -> {
+                captureHintText.text = "Press the physical button for: ${action.label}"
+                saveButton.isEnabled = false
+                cancelButton.isEnabled = true
+            }
+            else -> {
+                captureHintText.text =
+                    "Captured: ${KeyMappingStore.keyLabel(pendingKeyCode)} \u2014 press Save to keep it"
+                saveButton.isEnabled = true
+                cancelButton.isEnabled = true
+            }
+        }
     }
 
     private fun refreshButtons() {
@@ -130,7 +204,7 @@ class SettingsActivity : Activity() {
         statusText.text = if (serviceOn) {
             "Accessibility service: ON"
         } else {
-            "Accessibility service: OFF — enable it in Android Settings"
+            "Accessibility service: OFF \u2014 enable it in Android Settings"
         }
     }
 
