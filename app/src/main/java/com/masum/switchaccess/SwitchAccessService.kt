@@ -1,20 +1,21 @@
 package com.masum.switchaccess
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Path
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 
 class SwitchAccessService : AccessibilityService() {
-
     companion object {
         private const val HOLD_DURATION_MS = 800L
-
         var instance: SwitchAccessService? = null
             private set
     }
@@ -23,7 +24,6 @@ class SwitchAccessService : AccessibilityService() {
     private var holdKeyCode: Int? = null
     private var holdTriggered = false
     private var holdRunnable: Runnable? = null
-    private var lastFocusIndex = -1
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -37,30 +37,51 @@ class SwitchAccessService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
-
     override fun onInterrupt() = Unit
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (!KeyMappingStore.isEnabled(this)) return false
-
         val action = KeyMappingStore.actionForKey(this, event.keyCode) ?: return false
-
-        if (action == KeyMappingStore.Action.ACCESSIBILITY_BUTTON) {
-            return handleHoldAction(event)
-        }
-
+        if (action == KeyMappingStore.Action.ACCESSIBILITY_BUTTON) return handleHoldAction(event)
         if (event.action != KeyEvent.ACTION_DOWN) return false
-
         return when (action) {
-            KeyMappingStore.Action.NEXT_ITEM -> moveFocus(true)
-            KeyMappingStore.Action.PREVIOUS_ITEM -> moveFocus(false)
-            KeyMappingStore.Action.SCROLL_DOWN -> scroll(true)
-            KeyMappingStore.Action.SCROLL_FORWARD -> scroll(true)
+            KeyMappingStore.Action.NEXT_ITEM -> event.repeatCount > 0 || navigate(true)
+            KeyMappingStore.Action.PREVIOUS_ITEM -> event.repeatCount > 0 || navigate(false)
+            KeyMappingStore.Action.SCROLL_DOWN, KeyMappingStore.Action.SCROLL_FORWARD -> scroll(true)
             KeyMappingStore.Action.SCROLL_BACKWARD -> scroll(false)
             KeyMappingStore.Action.CLICK -> clickFocused()
             KeyMappingStore.Action.SCREEN_READER_SETTINGS -> openScreenReaderSettings()
             KeyMappingStore.Action.ACCESSIBILITY_BUTTON -> false
         }
+    }
+
+    private fun navigate(forward: Boolean): Boolean {
+        val manager = getSystemService(AccessibilityManager::class.java)
+        if (manager?.isTouchExplorationEnabled == true) {
+            val metrics = resources.displayMetrics
+            val left = metrics.widthPixels * 0.30f
+            val right = metrics.widthPixels * 0.70f
+            val y = metrics.heightPixels * 0.50f
+            val path = Path().apply {
+                moveTo(if (forward) right else left, y)
+                lineTo(if (forward) left else right, y)
+            }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0L, 160L))
+                .build()
+            if (dispatchGesture(gesture, null, null)) return true
+        }
+        val root = rootInActiveWindow ?: return false
+        val nodes = mutableListOf<AccessibilityNodeInfo>()
+        collectFocusable(root, nodes)
+        if (nodes.isEmpty()) return false
+        val current = nodes.indexOfFirst { it.isAccessibilityFocused }
+        val next = when {
+            current < 0 -> if (forward) 0 else nodes.lastIndex
+            forward -> (current + 1) % nodes.size
+            else -> (current - 1 + nodes.size) % nodes.size
+        }
+        return nodes[next].performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
     }
 
     private fun handleHoldAction(event: KeyEvent): Boolean {
@@ -69,7 +90,6 @@ class SwitchAccessService : AccessibilityService() {
                 if (holdKeyCode != event.keyCode) {
                     cancelHold()
                     holdKeyCode = event.keyCode
-                    holdTriggered = false
                     holdRunnable = Runnable {
                         if (!holdTriggered) {
                             holdTriggered = true
@@ -79,7 +99,6 @@ class SwitchAccessService : AccessibilityService() {
                 }
                 return true
             }
-
             KeyEvent.ACTION_UP -> {
                 if (holdKeyCode == event.keyCode) cancelHold()
                 return true
@@ -99,51 +118,23 @@ class SwitchAccessService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             return performGlobalAction(GLOBAL_ACTION_ACCESSIBILITY_BUTTON)
         }
-        openScreenReaderSettings()
-        return true
+        return openScreenReaderSettings()
     }
 
     private fun openScreenReaderSettings(): Boolean {
-        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(intent)
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true
     }
 
-    private fun moveFocus(forward: Boolean): Boolean {
-        val root = rootInActiveWindow ?: return false
-        val nodes = mutableListOf<AccessibilityNodeInfo>()
-        collectFocusable(root, nodes)
-        if (nodes.isEmpty()) return false
-
-        val nextIndex = when {
-            lastFocusIndex !in nodes.indices -> if (forward) 0 else nodes.lastIndex
-            forward -> (lastFocusIndex + 1) % nodes.size
-            else -> (lastFocusIndex - 1 + nodes.size) % nodes.size
-        }
-
-        val focused = nodes[nextIndex].performAction(
-            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
-        )
-        if (focused) lastFocusIndex = nextIndex
-        return focused
-    }
-
     private fun clickFocused(): Boolean {
-        val node = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
-            ?: rootInActiveWindow
-            ?: return false
+        val node = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: rootInActiveWindow ?: return false
         return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
         val target = findScrollable(root) ?: findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
-        val action = if (forward) {
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-        } else {
-            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        }
+        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         return target?.performAction(action) ?: false
     }
 
@@ -156,11 +147,8 @@ class SwitchAccessService : AccessibilityService() {
         return null
     }
 
-    private fun collectFocusable(
-        node: AccessibilityNodeInfo,
-        output: MutableList<AccessibilityNodeInfo>
-    ) {
-        if (node.isFocusable || node.isClickable) output.add(node)
+    private fun collectFocusable(node: AccessibilityNodeInfo, output: MutableList<AccessibilityNodeInfo>) {
+        if (node.isVisibleToUser && (node.isFocusable || node.isClickable || node.isAccessibilityFocused)) output.add(node)
         for (i in 0 until node.childCount) {
             node.getChild(i)?.let { collectFocusable(it, output) }
         }
