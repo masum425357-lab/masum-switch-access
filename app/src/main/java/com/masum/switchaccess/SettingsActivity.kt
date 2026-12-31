@@ -132,7 +132,7 @@ class SettingsActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val action = capturingAction
-        if (action != null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+        if (action != null && event.action == KeyEvent.ACTION_DOWN) {
             pendingKeyCode = event.keyCode
             refreshCaptureState()
             return true
