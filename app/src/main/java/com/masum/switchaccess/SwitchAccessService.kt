@@ -40,6 +40,8 @@ class SwitchAccessService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (!KeyMappingStore.isEnabled(this)) return false
+
         val action = KeyMappingStore.actionForKey(this, event.keyCode) ?: return false
 
         if (action == KeyMappingStore.Action.ACCESSIBILITY_BUTTON) {
@@ -51,6 +53,7 @@ class SwitchAccessService : AccessibilityService() {
         return when (action) {
             KeyMappingStore.Action.NEXT_ITEM -> moveFocus(true)
             KeyMappingStore.Action.PREVIOUS_ITEM -> moveFocus(false)
+            KeyMappingStore.Action.SCROLL_DOWN -> scroll(true)
             KeyMappingStore.Action.SCROLL_FORWARD -> scroll(true)
             KeyMappingStore.Action.SCROLL_BACKWARD -> scroll(false)
             KeyMappingStore.Action.CLICK -> clickFocused()

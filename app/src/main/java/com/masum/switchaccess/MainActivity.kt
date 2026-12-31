@@ -3,20 +3,17 @@ package com.masum.switchaccess
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
-import android.view.KeyEvent
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
 
 class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
-    private val actionButtons = mutableMapOf<KeyMappingStore.Action, Button>()
-    private var capturingAction: KeyMappingStore.Action? = null
+    private lateinit var enableSwitch: Switch
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,8 +22,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        refreshButtons()
-        refreshStatus()
+        refresh()
     }
 
     private fun buildUi(): ScrollView {
@@ -34,13 +30,13 @@ class MainActivity : Activity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(32), dp(24), dp(32))
+            setPadding(dp(24), dp(40), dp(24), dp(32))
         }
         scroll.addView(container)
 
         val title = TextView(this).apply {
             text = "Masum Switch Access"
-            textSize = 24f
+            textSize = 26f
             gravity = Gravity.CENTER
         }
         container.addView(title)
@@ -48,89 +44,48 @@ class MainActivity : Activity() {
         statusText = TextView(this).apply {
             textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(20))
+            setPadding(0, dp(12), 0, dp(24))
         }
         container.addView(statusText)
 
+        enableSwitch = Switch(this).apply {
+            text = "Switch Access"
+            textSize = 18f
+            setOnCheckedChangeListener { _, isChecked ->
+                KeyMappingStore.setEnabled(this@MainActivity, isChecked)
+                refreshStatus()
+            }
+        }
+        container.addView(enableSwitch, fullWidthParams())
+
         val settingsButton = Button(this).apply {
-            text = "Open Accessibility Settings"
+            text = "Settings"
             setOnClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
             }
         }
         container.addView(settingsButton, fullWidthParams())
 
-        val instructions = TextView(this).apply {
-            text = "Tap an action below, then press the physical button you want to use."
-            textSize = 15f
-            setPadding(0, dp(20), 0, dp(12))
-        }
-        container.addView(instructions)
-
-        KeyMappingStore.Action.entries.forEach { action ->
-            val button = Button(this).apply {
-                setOnClickListener { beginCapture(action) }
-            }
-            actionButtons[action] = button
-            container.addView(button, fullWidthParams())
-        }
-
-        val clearButton = Button(this).apply {
-            text = "Clear all mappings"
-            setOnClickListener {
-                KeyMappingStore.Action.entries.forEach { action ->
-                    KeyMappingStore.setKey(this@MainActivity, action, 0)
-                }
-                refreshButtons()
-            }
-        }
-        container.addView(clearButton, fullWidthParams())
-
         val note = TextView(this).apply {
-            text = "Note: Power, Home, Back and Recents may be reserved by Android and cannot always be remapped."
-            textSize = 13f
-            setPadding(0, dp(20), 0, 0)
+            text = "Turn Switch Access on or off here. Open Settings to assign physical buttons."
+            textSize = 14f
+            setPadding(0, dp(24), 0, 0)
         }
         container.addView(note)
 
         return scroll
     }
 
-    private fun beginCapture(action: KeyMappingStore.Action) {
-        capturingAction = action
-        statusText.text = "Press a physical button for: ${action.label}"
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val action = capturingAction
-        if (action != null && event.action == KeyEvent.ACTION_DOWN) {
-            KeyMappingStore.setKey(this, action, event.keyCode)
-            capturingAction = null
-            Toast.makeText(
-                this,
-                "${action.label} = ${KeyMappingStore.keyLabel(event.keyCode)}",
-                Toast.LENGTH_SHORT
-            ).show()
-            refreshButtons()
-            refreshStatus()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    private fun refreshButtons() {
-        actionButtons.forEach { (action, button) ->
-            val key = KeyMappingStore.getKey(this, action)
-            button.text = "${action.label}: ${KeyMappingStore.keyLabel(key)}"
-        }
+    private fun refresh() {
+        enableSwitch.isChecked = KeyMappingStore.isEnabled(this)
+        refreshStatus()
     }
 
     private fun refreshStatus() {
-        val serviceOn = SwitchAccessService.instance != null
-        statusText.text = if (serviceOn) {
-            "Accessibility service: ON"
+        statusText.text = if (KeyMappingStore.isEnabled(this)) {
+            "Switch Access: ON"
         } else {
-            "Accessibility service: OFF — enable it in Settings"
+            "Switch Access: OFF"
         }
     }
 
@@ -138,7 +93,7 @@ class MainActivity : Activity() {
         LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(0, dp(6), 0, dp(6)) }
+        ).apply { setMargins(0, dp(8), 0, dp(8)) }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()

@@ -5,15 +5,26 @@ import android.view.KeyEvent
 
 object KeyMappingStore {
     private const val PREFS = "key_mappings"
+    private const val KEY_ENABLED = "switch_access_enabled"
 
     enum class Action(val label: String) {
         NEXT_ITEM("Next item"),
         PREVIOUS_ITEM("Previous item"),
-        SCROLL_FORWARD("Scroll down / forward"),
+        SCROLL_DOWN("Scroll down"),
+        SCROLL_FORWARD("Scroll forward"),
         SCROLL_BACKWARD("Scroll up / backward"),
         CLICK("OK / Select"),
         ACCESSIBILITY_BUTTON("Screen reader shortcut (hold)"),
         SCREEN_READER_SETTINGS("Screen reader settings")
+    }
+
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
     fun getKey(context: Context, action: Action): Int =

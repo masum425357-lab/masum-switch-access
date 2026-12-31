@@ -6,19 +6,25 @@ An Android accessibility app for button phones. It maps physical buttons to:
 
 - Next item
 - Previous item
-- Scroll down / forward
+- Scroll down
+- Scroll forward
 - Scroll up / backward
 - OK / Select
 - Screen reader shortcut (hold)
 - Screen reader settings
 
-## How to use
+## Main screen
 
-1. Install and open the app.
-2. Tap **Open Accessibility Settings** and enable **Masum Switch Access**.
-3. Return to the app.
-4. Tap an action, then press the physical button you want to assign.
-5. Use the assigned buttons in other apps.
+The main screen has:
+
+- **Switch Access** on/off switch
+- **Settings** button
+
+The on/off switch enables or disables the saved physical-button mappings without deleting them.
+
+## Button settings
+
+Open **Settings** and tap an action, then press the physical button you want to use. Mappings are saved in SharedPreferences.
 
 ## Screen reader on/off
 
@@ -29,11 +35,9 @@ Use **Screen reader shortcut (hold)** to trigger Android's own accessibility but
 3. Select the screen reader you want, such as TalkBack.
 4. Return to Masum Switch Access and assign a physical button to **Screen reader shortcut (hold)**.
 
-A short press does nothing. Hold the assigned button for about 0.8 seconds and the system accessibility button fires once. Release the button before holding it again. This prevents the shortcut from firing twice during one hold.
+A short press does nothing. Hold the assigned button for about 0.8 seconds and the system accessibility button fires once. Release the button before holding it again.
 
 This works on Android 12 and newer. On older Android versions the app opens Accessibility Settings instead.
-
-Android does not allow a normal app to directly change another app's accessibility switch. The system accessibility button is the supported way to get a one-button toggle.
 
 ## Automatic release APK
 
@@ -47,19 +51,6 @@ Every push to `main` automatically:
 6. Creates a GitHub Release tagged `v1.0.<run_number>`.
 7. Deletes older releases and their tags.
 
-You can also start a build manually from **Actions → Android Build & Release → Run workflow**.
-
 ## Download APK
 
 Open the **Releases** section of this repository and download the APK from the latest release.
-
-## Notes
-
-- Power, Home, Back, and Recents may be reserved by Android.
-- Some device manufacturers block certain key events.
-- The app needs the Accessibility Service permission to perform actions in other apps.
-- The release APK is currently signed with the Android debug key so it can be installed directly. For Play Store distribution, replace it with a private release keystore.
-
-## Build locally
-
-Open the project in Android Studio and run the `app` configuration.
