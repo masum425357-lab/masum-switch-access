@@ -9,9 +9,11 @@ object KeyMappingStore {
     enum class Action(val label: String) {
         NEXT_ITEM("Next item"),
         PREVIOUS_ITEM("Previous item"),
-        SCROLL_FORWARD("Scroll forward"),
-        SCROLL_BACKWARD("Scroll backward"),
-        CLICK("Select / Click")
+        SCROLL_FORWARD("Scroll down / forward"),
+        SCROLL_BACKWARD("Scroll up / backward"),
+        CLICK("OK / Select"),
+        ACCESSIBILITY_BUTTON("System accessibility button"),
+        SCREEN_READER_SETTINGS("Screen reader settings")
     }
 
     fun getKey(context: Context, action: Action): Int =
