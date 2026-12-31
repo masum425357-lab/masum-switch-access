@@ -2,10 +2,12 @@
 
 | Field | Value |
 |---|---|
-| State | waiting |
-| Current step | Waiting for the next push |
-| Updated (UTC) | - |
+| State | running |
+| Current step | Initializing build |
+| Commit | `a4253cc7f461c645b4ec9ca61ba9ee539b83e566` |
+| Ref | `main` |
+| Updated (UTC) | 2026-12-31T01:43:05Z |
+| Run | https://github.com/masum425357-lab/masum-switch-access/actions/runs/52880715108 |
 
 ## What is happening
-
-No build has reported status yet.
+Now running: **Initializing build**
