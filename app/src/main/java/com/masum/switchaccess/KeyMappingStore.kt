@@ -12,7 +12,7 @@ object KeyMappingStore {
         SCROLL_FORWARD("Scroll down / forward"),
         SCROLL_BACKWARD("Scroll up / backward"),
         CLICK("OK / Select"),
-        ACCESSIBILITY_BUTTON("System accessibility button"),
+        ACCESSIBILITY_BUTTON("Screen reader shortcut (hold)"),
         SCREEN_READER_SETTINGS("Screen reader settings")
     }
 

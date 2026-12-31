@@ -3,6 +3,8 @@ package com.masum.switchaccess
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -11,9 +13,16 @@ import android.view.accessibility.AccessibilityNodeInfo
 class SwitchAccessService : AccessibilityService() {
 
     companion object {
+        private const val HOLD_DURATION_MS = 800L
+
         var instance: SwitchAccessService? = null
             private set
     }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var holdKeyCode: Int? = null
+    private var holdTriggered = false
+    private var holdRunnable: Runnable? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -21,6 +30,7 @@ class SwitchAccessService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        cancelHold()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -30,9 +40,13 @@ class SwitchAccessService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) return false
-
         val action = KeyMappingStore.actionForKey(this, event.keyCode) ?: return false
+
+        if (action == KeyMappingStore.Action.ACCESSIBILITY_BUTTON) {
+            return handleHoldAction(event)
+        }
+
+        if (event.action != KeyEvent.ACTION_DOWN) return false
 
         return when (action) {
             KeyMappingStore.Action.NEXT_ITEM -> moveFocus(true)
@@ -40,9 +54,41 @@ class SwitchAccessService : AccessibilityService() {
             KeyMappingStore.Action.SCROLL_FORWARD -> scroll(true)
             KeyMappingStore.Action.SCROLL_BACKWARD -> scroll(false)
             KeyMappingStore.Action.CLICK -> clickFocused()
-            KeyMappingStore.Action.ACCESSIBILITY_BUTTON -> triggerAccessibilityButton()
             KeyMappingStore.Action.SCREEN_READER_SETTINGS -> openScreenReaderSettings()
+            KeyMappingStore.Action.ACCESSIBILITY_BUTTON -> false
         }
+    }
+
+    private fun handleHoldAction(event: KeyEvent): Boolean {
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (holdKeyCode != event.keyCode) {
+                    cancelHold()
+                    holdKeyCode = event.keyCode
+                    holdTriggered = false
+                    holdRunnable = Runnable {
+                        if (!holdTriggered) {
+                            holdTriggered = true
+                            triggerAccessibilityButton()
+                        }
+                    }.also { handler.postDelayed(it, HOLD_DURATION_MS) }
+                }
+                return true
+            }
+
+            KeyEvent.ACTION_UP -> {
+                if (holdKeyCode == event.keyCode) cancelHold()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun cancelHold() {
+        holdRunnable?.let(handler::removeCallbacks)
+        holdRunnable = null
+        holdKeyCode = null
+        holdTriggered = false
     }
 
     private fun triggerAccessibilityButton(): Boolean {
