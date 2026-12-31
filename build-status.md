@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| State | succeeded |
-| Current step | Build completed |
-| Commit | `0757d720090618c2303d244cbd42dbf236f49763` |
+| State | running |
+| Current step | Initializing build |
+| Commit | `306c6c88d752646bc5ef40c3b39f1b19577391d4` |
 | Ref | `main` |
-| Updated (UTC) | 2026-12-31T02:40:36Z |
-| Run | https://github.com/masum425357-lab/masum-switch-access/actions/runs/52887921141 |
+| Updated (UTC) | 2026-12-31T02:53:43Z |
+| Run | https://github.com/masum425357-lab/masum-switch-access/actions/runs/52889677049 |
 
 ## What is happening
-APK built and published successfully.
+Now running: **Initializing build**
