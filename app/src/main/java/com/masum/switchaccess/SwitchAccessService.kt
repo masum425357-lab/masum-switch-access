@@ -23,6 +23,7 @@ class SwitchAccessService : AccessibilityService() {
     private var holdKeyCode: Int? = null
     private var holdTriggered = false
     private var holdRunnable: Runnable? = null
+    private var lastFocusIndex = -1
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -115,19 +116,17 @@ class SwitchAccessService : AccessibilityService() {
         collectFocusable(root, nodes)
         if (nodes.isEmpty()) return false
 
-        val current = findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
-        val currentIndex = if (current == null) -1 else nodes.indexOfFirst {
-            it.sourceNodeId == current.sourceNodeId
-        }
-
         val nextIndex = when {
-            currentIndex == -1 && forward -> 0
-            currentIndex == -1 -> nodes.lastIndex
-            forward -> (currentIndex + 1) % nodes.size
-            else -> (currentIndex - 1 + nodes.size) % nodes.size
+            lastFocusIndex !in nodes.indices -> if (forward) 0 else nodes.lastIndex
+            forward -> (lastFocusIndex + 1) % nodes.size
+            else -> (lastFocusIndex - 1 + nodes.size) % nodes.size
         }
 
-        return nodes[nextIndex].performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        val focused = nodes[nextIndex].performAction(
+            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS
+        )
+        if (focused) lastFocusIndex = nextIndex
+        return focused
     }
 
     private fun clickFocused(): Boolean {
