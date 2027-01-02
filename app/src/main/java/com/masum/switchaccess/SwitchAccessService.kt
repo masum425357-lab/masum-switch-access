@@ -1,11 +1,9 @@
 package com.masum.switchaccess
 
-import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Path
 import android.os.Build
 import android.os.Handler
@@ -20,6 +18,9 @@ import android.widget.Toast
 class SwitchAccessService : AccessibilityService() {
     companion object {
         private const val HOLD_DURATION_MS = 3000L
+        private const val TOGGLE_PAGE_DELAY_MS = 700L
+        private const val TOGGLE_RETRY_DELAY_MS = 500L
+        private const val TOGGLE_MAX_RETRIES = 6
         var instance: SwitchAccessService? = null
             private set
     }
@@ -28,6 +29,8 @@ class SwitchAccessService : AccessibilityService() {
     private var holdKeyCode: Int? = null
     private var holdTriggered = false
     private var holdRunnable: Runnable? = null
+    private var pendingToggleComponent: ComponentName? = null
+    private var toggleRetryCount = 0
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -36,6 +39,7 @@ class SwitchAccessService : AccessibilityService() {
 
     override fun onDestroy() {
         cancelHold()
+        pendingToggleComponent = null
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -166,13 +170,6 @@ class SwitchAccessService : AccessibilityService() {
             return false
         }
 
-        if (checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            toast("Grant secure settings access once using ADB")
-            return false
-        }
-
         val serviceInfo = try {
             packageManager.getServiceInfo(component, 0)
         } catch (error: Exception) {
@@ -180,68 +177,112 @@ class SwitchAccessService : AccessibilityService() {
             return false
         }
         val label = serviceInfo.loadLabel(packageManager).toString()
-        val enable = !isAccessibilityServiceEnabled(component)
-        return setAccessibilityServiceEnabled(component, label, enable)
-    }
+        pendingToggleComponent = component
+        toggleRetryCount = 0
 
-    private fun setAccessibilityServiceEnabled(
-        component: ComponentName,
-        label: String,
-        enable: Boolean
-    ): Boolean {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).apply {
+                putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
+            }
+        } else {
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
         return try {
-            val current = Settings.Secure.getString(
-                contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ).orEmpty()
-            val services = current.split(':')
-                .filter { it.isNotBlank() }
-                .toMutableSet()
-            val existing = services.firstOrNull {
-                ComponentName.unflattenFromString(it) == component
-            }
-
-            if (enable) {
-                if (existing == null) services.add(component.flattenToString())
-            } else {
-                if (existing != null) services.remove(existing)
-                services.remove(component.flattenToString())
-            }
-
-            val updated = services.joinToString(":")
-            val savedList = Settings.Secure.putString(
-                contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                updated
+            startActivity(intent)
+            handler.postDelayed(
+                { findAndClickAccessibilityToggle(component, label) },
+                TOGGLE_PAGE_DELAY_MS
             )
-            val savedEnabled = Settings.Secure.putInt(
-                contentResolver,
-                Settings.Secure.ACCESSIBILITY_ENABLED,
-                if (services.isEmpty()) 0 else 1
-            )
-
-            if (!savedList || !savedEnabled) {
-                toast("Android denied the accessibility change")
-                return false
-            }
-
-            val nowEnabled = isAccessibilityServiceEnabled(component)
-            toast("$label is ${if (nowEnabled) "on" else "off"}")
             true
         } catch (error: Exception) {
-            toast("Could not change the accessibility service")
+            pendingToggleComponent = null
+            toast("Could not open the screen reader settings")
             false
         }
     }
 
-    private fun isAccessibilityServiceEnabled(component: ComponentName): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        return enabledServices.split(':')
-            .mapNotNull { ComponentName.unflattenFromString(it) }
-            .any { it == component }
+    private fun findAndClickAccessibilityToggle(component: ComponentName, label: String) {
+        if (pendingToggleComponent != component) return
+
+        val root = rootInActiveWindow
+        if (root == null || !root.packageName.toString().contains("settings")) {
+            retryToggle(component, label)
+            return
+        }
+
+        val switches = mutableListOf<AccessibilityNodeInfo>()
+        collectAccessibilityToggles(root, switches)
+        if (switches.isEmpty()) {
+            retryToggle(component, label)
+            return
+        }
+
+        val matched = switches.firstOrNull { nodeMentionsText(it, label) }
+        val toggle = matched ?: switches.singleOrNull()
+        if (toggle == null) {
+            pendingToggleComponent = null
+            toast("Could not identify the screen reader switch")
+            return
+        }
+
+        val clicked = toggle.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
+            (toggle.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+        pendingToggleComponent = null
+
+        if (clicked) {
+            toast("$label toggled. Confirm the Android prompt if shown")
+        } else {
+            toast("Could not press the screen reader switch")
+        }
+    }
+
+    private fun retryToggle(component: ComponentName, label: String) {
+        if (pendingToggleComponent != component) return
+        if (toggleRetryCount >= TOGGLE_MAX_RETRIES) {
+            pendingToggleComponent = null
+            toast("Could not find the screen reader switch")
+            return
+        }
+        toggleRetryCount++
+        handler.postDelayed(
+            { findAndClickAccessibilityToggle(component, label) },
+            TOGGLE_RETRY_DELAY_MS
+        )
+    }
+
+    private fun collectAccessibilityToggles(
+        node: AccessibilityNodeInfo,
+        output: MutableList<AccessibilityNodeInfo>
+    ) {
+        val className = node.className?.toString().orEmpty()
+        val viewId = node.viewIdResourceName.orEmpty()
+        val looksLikeToggle = node.isCheckable ||
+            className.endsWith("Switch") ||
+            className.endsWith("ToggleButton") ||
+            viewId.endsWith("switch_widget") ||
+            viewId.endsWith("toggle_switch")
+        if (node.isVisibleToUser && looksLikeToggle) output.add(node)
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            collectAccessibilityToggles(child, output)
+        }
+    }
+
+    private fun nodeMentionsText(node: AccessibilityNodeInfo, label: String): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        repeat(3) {
+            val text = current?.text?.toString().orEmpty()
+            val description = current?.contentDescription?.toString().orEmpty()
+            if (text.contains(label, ignoreCase = true) ||
+                description.contains(label, ignoreCase = true)
+            ) {
+                return true
+            }
+            current = current?.parent
+        }
+        return false
     }
 
     private fun openScreenReaderSettings(): Boolean {
