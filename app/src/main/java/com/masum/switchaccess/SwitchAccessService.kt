@@ -18,6 +18,8 @@ import android.widget.Toast
 class SwitchAccessService : AccessibilityService() {
     companion object {
         private const val HOLD_DURATION_MS = 800L
+        private const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS =
+            "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
         var instance: SwitchAccessService? = null
             private set
     }
@@ -165,7 +167,7 @@ class SwitchAccessService : AccessibilityService() {
         }
 
         return try {
-            val intent = Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).apply {
+            val intent = Intent(ACTION_ACCESSIBILITY_DETAILS_SETTINGS).apply {
                 putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
