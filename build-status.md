@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| State | running |
-| Current step | Deleting older releases |
+| State | succeeded |
+| Current step | Build completed |
 | Commit | `4d7d26ebba683d224b276af969387dbee78411fd` |
 | Ref | `main` |
-| Updated (UTC) | 2027-01-02T03:16:18Z |
+| Updated (UTC) | 2027-01-02T03:16:22Z |
 | Run | https://github.com/masum425357-lab/masum-switch-access/actions/runs/53240728531 |
 
 ## What is happening
-Now running: **Deleting older releases**
+APK built and published successfully.
