@@ -48,7 +48,7 @@ class SwitchAccessService : AccessibilityService() {
             return handleHoldAction(event) { triggerAccessibilityButton() }
         }
         if (action == KeyMappingStore.Action.TOGGLE_SCREEN_READER) {
-            return handleHoldAction(event) { toggleSelectedScreenReader() }
+            return handlePassThroughHold(event) { toggleSelectedScreenReader() }
         }
         if (event.action != KeyEvent.ACTION_DOWN) return false
         return when (action) {
@@ -110,6 +110,29 @@ class SwitchAccessService : AccessibilityService() {
             KeyEvent.ACTION_UP -> {
                 if (holdKeyCode == event.keyCode) cancelHold()
                 return true
+            }
+        }
+        return false
+    }
+
+    private fun handlePassThroughHold(event: KeyEvent, onTrigger: () -> Boolean): Boolean {
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (holdKeyCode != event.keyCode) {
+                    cancelHold()
+                    holdKeyCode = event.keyCode
+                    holdRunnable = Runnable {
+                        if (!holdTriggered) {
+                            holdTriggered = true
+                            onTrigger()
+                        }
+                    }.also { handler.postDelayed(it, HOLD_DURATION_MS) }
+                }
+                return false
+            }
+            KeyEvent.ACTION_UP -> {
+                if (holdKeyCode == event.keyCode) cancelHold()
+                return false
             }
         }
         return false
