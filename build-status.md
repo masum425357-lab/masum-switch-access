@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | State | running |
-| Current step | Setting app version |
+| Current step | Setting up Java 17 |
 | Commit | `55890aa10336ec921171d3b06fdc12e705b673e3` |
 | Ref | `main` |
-| Updated (UTC) | 2027-01-02T02:39:55Z |
+| Updated (UTC) | 2027-01-02T02:39:56Z |
 | Run | https://github.com/masum425357-lab/masum-switch-access/actions/runs/53237068737 |
 
 ## What is happening
-Now running: **Setting app version**
+Now running: **Setting up Java 17**
