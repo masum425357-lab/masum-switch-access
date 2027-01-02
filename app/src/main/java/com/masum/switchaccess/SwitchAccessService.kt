@@ -1,10 +1,9 @@
 package com.masum.switchaccess
 
-import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Path
 import android.os.Build
 import android.os.Handler
@@ -136,42 +135,84 @@ class SwitchAccessService : AccessibilityService() {
             toast("Select a screen reader in Settings first")
             return false
         }
-        if (checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            toast("Grant WRITE_SECURE_SETTINGS via ADB to toggle directly")
+        val component = ComponentName.unflattenFromString(selected)
+        if (component == null) {
+            toast("The selected screen reader is invalid")
             return false
         }
 
-        val current = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        val services = current.split(':').filter { it.isNotBlank() }.toMutableSet()
-        val enabling = selected !in services
-        if (enabling) services.add(selected) else services.remove(selected)
-        val updated = services.joinToString(":")
-
         return try {
-            Settings.Secure.putString(
-                contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                updated
-            )
-            Settings.Secure.putInt(
-                contentResolver,
-                Settings.Secure.ACCESSIBILITY_ENABLED,
-                if (updated.isBlank()) 0 else 1
-            )
-            toast(if (enabling) "Screen reader on" else "Screen reader off")
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).apply {
+                putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            handler.postDelayed({ findAndClickToggle(0) }, 700L)
             true
-        } catch (error: SecurityException) {
-            toast("WRITE_SECURE_SETTINGS permission is missing")
-            false
         } catch (error: Exception) {
-            toast("Could not toggle the selected screen reader")
+            toast("Could not open the selected screen reader settings")
+            openScreenReaderSettings()
             false
         }
+    }
+
+    private fun findAndClickToggle(attempt: Int) {
+        val root = rootInActiveWindow
+        if (root == null || root.packageName?.contains("settings") != true) {
+            if (attempt < 4) {
+                handler.postDelayed({ findAndClickToggle(attempt + 1) }, 350L)
+            } else {
+                toast("Screen reader settings did not open")
+            }
+            return
+        }
+
+        val switches = mutableListOf<AccessibilityNodeInfo>()
+        collectSwitches(root, switches)
+        if (switches.isEmpty()) {
+            if (attempt < 4) {
+                handler.postDelayed({ findAndClickToggle(attempt + 1) }, 350L)
+            } else {
+                toast("Could not find the screen reader switch")
+            }
+            return
+        }
+
+        val target = switches.firstOrNull {
+            it.viewIdResourceName?.endsWith("switch_widget") == true
+        } ?: switches.first()
+        val wasChecked = target.isChecked
+        if (!target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            toast("Could not press the screen reader switch")
+            return
+        }
+
+        toast(if (wasChecked) "Turning screen reader off" else "Turning screen reader on")
+        handler.postDelayed({ clickAllowIfNeeded() }, 700L)
+        handler.postDelayed({ closeSettings() }, 1800L)
+    }
+
+    private fun collectSwitches(node: AccessibilityNodeInfo, output: MutableList<AccessibilityNodeInfo>) {
+        val className = node.className?.toString().orEmpty()
+        if (node.isCheckable && (className.contains("Switch") || className.contains("CheckBox"))) {
+            output.add(node)
+        }
+        for (i in 0 until node.childCount) {
+            node.getChild(i)?.let { collectSwitches(it, output) }
+        }
+    }
+
+    private fun clickAllowIfNeeded() {
+        val root = rootInActiveWindow ?: return
+        val positive = root.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull()
+            ?: root.findAccessibilityNodeInfosByText("Allow").firstOrNull()
+            ?: root.findAccessibilityNodeInfosByText("OK").firstOrNull()
+            ?: root.findAccessibilityNodeInfosByText("Yes").firstOrNull()
+        positive?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun closeSettings() {
+        performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
     private fun openScreenReaderSettings(): Boolean {

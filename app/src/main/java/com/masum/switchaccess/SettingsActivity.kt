@@ -1,10 +1,8 @@
 package com.masum.switchaccess
 
-import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -162,15 +160,8 @@ class SettingsActivity : Activity() {
     private fun loadScreenReaders() {
         if (!::readerListContainer.isInitialized || !::readerStatusText.isInitialized) return
         readerListContainer.removeAllViews()
-
-        val permissionGranted = checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
-            PackageManager.PERMISSION_GRANTED
-        readerStatusText.text = if (permissionGranted) {
-            "Direct toggle is ready."
-        } else {
-            "Direct toggle needs one-time ADB permission:\n" +
-                "adb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
-        }
+        readerStatusText.text =
+            "Tap a reader to select it. Then assign a button to the screen reader toggle action."
 
         val manager = getSystemService(AccessibilityManager::class.java)
         val readers = manager?.getInstalledAccessibilityServiceList().orEmpty()
