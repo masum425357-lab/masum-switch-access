@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | State | running |
-| Current step | Initializing build |
+| Current step | Setting app version |
 | Commit | `ed66d306e7adb9aa54ea4df70dfd0187168c4718` |
 | Ref | `main` |
-| Updated (UTC) | 2027-01-02T03:34:56Z |
+| Updated (UTC) | 2027-01-02T03:34:58Z |
 | Run | https://github.com/masum425357-lab/masum-switch-access/actions/runs/53242793119 |
 
 ## What is happening
-Now running: **Initializing build**
+Now running: **Setting app version**
