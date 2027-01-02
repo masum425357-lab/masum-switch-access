@@ -19,7 +19,7 @@ import android.widget.Toast
 
 class SwitchAccessService : AccessibilityService() {
     companion object {
-        private const val HOLD_DURATION_MS = 800L
+        private const val HOLD_DURATION_MS = 3000L
         var instance: SwitchAccessService? = null
             private set
     }
