@@ -10,7 +10,8 @@ An Android accessibility app for button phones. It maps physical buttons to:
 - Scroll forward
 - Scroll up / backward
 - OK / Select
-- Screen reader shortcut (hold)
+- Toggle selected screen reader (hold)
+- System accessibility shortcut (hold)
 - Screen reader settings
 
 ## Main screen
@@ -26,18 +27,23 @@ The on/off switch enables or disables the saved physical-button mappings without
 
 Open **Settings** and tap an action, then press the physical button you want to use. Mappings are saved in SharedPreferences.
 
-## Screen reader on/off
+## Screen reader list and direct toggle
 
-Use **Screen reader shortcut (hold)** to trigger Android's own accessibility button with a held physical button. First configure it in Android Settings:
+Open **Settings → Screen reader** to see installed screen readers. Tap one to select it, then assign a physical button to **Toggle selected screen reader (hold)**.
 
-1. Open **Settings → Accessibility**.
-2. Open **Accessibility shortcuts** or **Accessibility button**.
-3. Select the screen reader you want, such as TalkBack.
-4. Return to Masum Switch Access and assign a physical button to **Screen reader shortcut (hold)**.
+Holding the assigned button toggles the selected screen reader on or off. A short press is reserved for the button's normal system behavior where the device allows it.
 
-A short press does nothing. Hold the assigned button for about 0.8 seconds and the system accessibility button fires once. Release the button before holding it again.
+Direct toggling requires a one-time ADB permission:
 
-This works on Android 12 and newer. On older Android versions the app opens Accessibility Settings instead.
+```bash
+adb shell pm grant com.masum.switchaccess android.permission.WRITE_SECURE_SETTINGS
+```
+
+After granting this permission, the app can update Android's enabled accessibility service list directly. If the permission is missing, the app shows a toast instead of changing anything.
+
+## System accessibility shortcut
+
+The **System accessibility shortcut (hold)** action triggers Android's own accessibility shortcut, the same mechanism used by holding both volume keys. On Android 12 and newer it toggles the service selected in Android Settings. If the shortcut is not configured, the app opens Accessibility Settings.
 
 ## Automatic release APK
 

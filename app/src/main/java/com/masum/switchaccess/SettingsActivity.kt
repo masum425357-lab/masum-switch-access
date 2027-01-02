@@ -1,11 +1,16 @@
 package com.masum.switchaccess
 
+import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityServiceInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -16,6 +21,8 @@ class SettingsActivity : Activity() {
 
     private lateinit var statusText: TextView
     private lateinit var captureHintText: TextView
+    private lateinit var readerStatusText: TextView
+    private lateinit var readerListContainer: LinearLayout
     private val actionButtons = mutableMapOf<KeyMappingStore.Action, Button>()
     private lateinit var saveButton: Button
     private lateinit var cancelButton: Button
@@ -26,6 +33,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
+        loadScreenReaders()
     }
 
     override fun onResume() {
@@ -33,6 +41,7 @@ class SettingsActivity : Activity() {
         refreshButtons()
         refreshStatus()
         refreshCaptureState()
+        loadScreenReaders()
     }
 
     private fun buildUi(): ScrollView {
@@ -57,6 +66,32 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(12), 0, dp(20))
         }
         container.addView(statusText)
+
+        val readerTitle = TextView(this).apply {
+            text = "Screen reader"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        container.addView(readerTitle)
+
+        readerStatusText = TextView(this).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        }
+        container.addView(readerStatusText)
+
+        readerListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        container.addView(readerListContainer)
+
+        val refreshReadersButton = Button(this).apply {
+            text = "Refresh screen reader list"
+            setOnClickListener { loadScreenReaders() }
+        }
+        container.addView(refreshReadersButton, fullWidthParams())
 
         val settingsButton = Button(this).apply {
             text = "Open Accessibility Settings"
@@ -122,6 +157,63 @@ class SettingsActivity : Activity() {
         container.addView(note)
 
         return scroll
+    }
+
+    private fun loadScreenReaders() {
+        if (!::readerListContainer.isInitialized || !::readerStatusText.isInitialized) return
+        readerListContainer.removeAllViews()
+
+        val permissionGranted = checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
+        readerStatusText.text = if (permissionGranted) {
+            "Direct toggle is ready."
+        } else {
+            "Direct toggle needs one-time ADB permission:\n" +
+                "adb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+        }
+
+        val manager = getSystemService(AccessibilityManager::class.java)
+        val readers = manager?.getInstalledAccessibilityServiceList().orEmpty()
+            .filter {
+                (it.feedbackType and AccessibilityServiceInfo.FEEDBACK_SPOKEN) != 0
+            }
+            .mapNotNull { info ->
+                val serviceInfo = info.resolveInfo?.serviceInfo ?: return@mapNotNull null
+                if (serviceInfo.packageName == packageName) return@mapNotNull null
+                val label = serviceInfo.loadLabel(packageManager).toString()
+                val component = ComponentName(serviceInfo.packageName, serviceInfo.name)
+                    .flattenToString()
+                label to component
+            }
+            .distinctBy { it.second }
+            .sortedBy { it.first.lowercase() }
+
+        if (readers.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = "No screen readers found. Install one, then refresh this list."
+                textSize = 14f
+                setPadding(0, dp(8), 0, dp(8))
+            }
+            readerListContainer.addView(empty)
+            return
+        }
+
+        val selected = KeyMappingStore.getSelectedScreenReader(this)
+        readers.forEach { (label, component) ->
+            val button = Button(this).apply {
+                text = if (component == selected) "\u2713 $label" else label
+                setOnClickListener {
+                    KeyMappingStore.setSelectedScreenReader(this@SettingsActivity, component)
+                    loadScreenReaders()
+                    Toast.makeText(
+                        this@SettingsActivity,
+                        "$label selected for the toggle button",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            readerListContainer.addView(button, fullWidthParams())
+        }
     }
 
     private fun beginCapture(action: KeyMappingStore.Action) {

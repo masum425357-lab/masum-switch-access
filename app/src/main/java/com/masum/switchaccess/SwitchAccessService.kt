@@ -1,8 +1,10 @@
 package com.masum.switchaccess
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Path
 import android.os.Build
 import android.os.Handler
@@ -12,6 +14,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 
 class SwitchAccessService : AccessibilityService() {
     companion object {
@@ -42,7 +45,12 @@ class SwitchAccessService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (!KeyMappingStore.isEnabled(this)) return false
         val action = KeyMappingStore.actionForKey(this, event.keyCode) ?: return false
-        if (action == KeyMappingStore.Action.ACCESSIBILITY_BUTTON) return handleHoldAction(event)
+        if (action == KeyMappingStore.Action.ACCESSIBILITY_BUTTON) {
+            return handleHoldAction(event) { triggerAccessibilityButton() }
+        }
+        if (action == KeyMappingStore.Action.TOGGLE_SCREEN_READER) {
+            return handleHoldAction(event) { toggleSelectedScreenReader() }
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return false
         return when (action) {
             KeyMappingStore.Action.NEXT_ITEM -> event.repeatCount > 0 || navigate(true)
@@ -51,7 +59,8 @@ class SwitchAccessService : AccessibilityService() {
             KeyMappingStore.Action.SCROLL_BACKWARD -> scroll(false)
             KeyMappingStore.Action.CLICK -> clickFocused()
             KeyMappingStore.Action.SCREEN_READER_SETTINGS -> openScreenReaderSettings()
-            KeyMappingStore.Action.ACCESSIBILITY_BUTTON -> false
+            KeyMappingStore.Action.ACCESSIBILITY_BUTTON,
+            KeyMappingStore.Action.TOGGLE_SCREEN_READER -> false
         }
     }
 
@@ -84,7 +93,7 @@ class SwitchAccessService : AccessibilityService() {
         return nodes[next].performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
     }
 
-    private fun handleHoldAction(event: KeyEvent): Boolean {
+    private fun handleHoldAction(event: KeyEvent, onTrigger: () -> Boolean): Boolean {
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (holdKeyCode != event.keyCode) {
@@ -93,7 +102,7 @@ class SwitchAccessService : AccessibilityService() {
                     holdRunnable = Runnable {
                         if (!holdTriggered) {
                             holdTriggered = true
-                            triggerAccessibilityButton()
+                            onTrigger()
                         }
                     }.also { handler.postDelayed(it, HOLD_DURATION_MS) }
                 }
@@ -116,9 +125,53 @@ class SwitchAccessService : AccessibilityService() {
 
     private fun triggerAccessibilityButton(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return performGlobalAction(GLOBAL_ACTION_ACCESSIBILITY_BUTTON)
+            if (performGlobalAction(GLOBAL_ACTION_ACCESSIBILITY_SHORTCUT)) return true
         }
         return openScreenReaderSettings()
+    }
+
+    private fun toggleSelectedScreenReader(): Boolean {
+        val selected = KeyMappingStore.getSelectedScreenReader(this)
+        if (selected.isNullOrBlank()) {
+            toast("Select a screen reader in Settings first")
+            return false
+        }
+        if (checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            toast("Grant WRITE_SECURE_SETTINGS via ADB to toggle directly")
+            return false
+        }
+
+        val current = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val services = current.split(':').filter { it.isNotBlank() }.toMutableSet()
+        val enabling = selected !in services
+        if (enabling) services.add(selected) else services.remove(selected)
+        val updated = services.joinToString(":")
+
+        return try {
+            Settings.Secure.putString(
+                contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                updated
+            )
+            Settings.Secure.putInt(
+                contentResolver,
+                Settings.Secure.ACCESSIBILITY_ENABLED,
+                if (updated.isBlank()) 0 else 1
+            )
+            toast(if (enabling) "Screen reader on" else "Screen reader off")
+            true
+        } catch (error: SecurityException) {
+            toast("WRITE_SECURE_SETTINGS permission is missing")
+            false
+        } catch (error: Exception) {
+            toast("Could not toggle the selected screen reader")
+            false
+        }
     }
 
     private fun openScreenReaderSettings(): Boolean {
@@ -152,5 +205,9 @@ class SwitchAccessService : AccessibilityService() {
         for (i in 0 until node.childCount) {
             node.getChild(i)?.let { collectFocusable(it, output) }
         }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 }
